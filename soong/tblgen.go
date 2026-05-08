@@ -32,15 +32,13 @@ func init() {
 var (
 	pctx = android.NewPackageContext("android/soong/clang")
 
-	clangTblgen = pctx.HostBinToolVariable("clangTblgen", "clang-tblgen")
+	clangTblgen = pctx.HostTool("clang-tblgen")
 
 	tblgenRule = pctx.StaticRule("tblgenRule", blueprint.RuleParams{
-		Depfile:         "${out}.d",
-		Deps:            blueprint.DepsGCC,
-		Command:         "${clangTblgen} ${includes} ${genopt} -d ${out}.d -o ${out} ${in}",
-		CommandDeps:     []string{"${clangTblgen}"},
-		Description:     "Clang TableGen $in => $out",
-		SandboxDisabled: true,
+		Depfile:     "${out}.d",
+		Deps:        blueprint.DepsGCC,
+		Command2:    blueprint.NewCommand(clangTblgen, " ${includes} ${genopt} -d ${out}.d -o ${out} ${in}"),
+		Description: "Clang TableGen $in => $out",
 	}, "includes", "genopt")
 )
 
@@ -70,15 +68,34 @@ func (t *tblgen) GenerateAndroidBuildActions(ctx android.ModuleContext) {
 		"-I external/clang/include",
 		"-I " + filepath.Dir(in.String()),
 	}
+	// Add the .td files from the include paths as order only deps.
+	var orderOnlys android.Paths
+	orderOnlys = append(orderOnlys,
+		ctx.CreateNinjaPhonyOnce("soong-llvm-tblgen-include-deps-phony", []string{
+			filepath.Join("externel/llvm/include", "**/*.td"),
+			filepath.Join("externel/llvm/lib/Target", "**/*.td"),
+		}))
+	orderOnlys = append(orderOnlys,
+		ctx.CreateNinjaPhonyOnce("soong-clang-tblgen-include-deps-phony", []string{
+			filepath.Join("externel/clang/include", "**/*.td"),
+		}))
+	orderOnlys = append(
+		orderOnlys,
+		android.PathsForModuleSrc(ctx, []string{"**/*.td"})...,
+	)
 
 	for _, o := range t.properties.Outs {
 		out := android.PathForModuleGen(ctx, o)
 		generator := outToGenerator(ctx, o)
 
 		ctx.Build(pctx, android.BuildParams{
-			Rule:   tblgenRule,
-			Input:  in,
-			Output: out,
+			Rule:      tblgenRule,
+			Input:     in,
+			OrderOnly: orderOnlys,
+			Output:    out,
+			// Declare the tblgen dep file as an implicit output.
+			// This ensures that it gets copied from the action sandbox.
+			ImplicitOutput: out.AddExtension(ctx, "d"),
 			Args: map[string]string{
 				"includes": strings.Join(includes, " "),
 				"genopt":   generator,
