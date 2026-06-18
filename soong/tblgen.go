@@ -71,13 +71,19 @@ func (t *tblgen) GenerateAndroidBuildActions(ctx android.ModuleContext) {
 	// Add the .td files from the include paths as order only deps.
 	var orderOnlys android.Paths
 	orderOnlys = append(orderOnlys,
-		ctx.CreateNinjaPhonyOnce("soong-llvm-tblgen-include-deps-phony", []string{
-			filepath.Join("externel/llvm/include", "**/*.td"),
-			filepath.Join("externel/llvm/lib/Target", "**/*.td"),
+		ctx.CreateNinjaPhonyOnce(android.CNPOArgs {
+			Name: "soong-llvm-tblgen-include-deps-phony",
+			Globs: []string{
+				filepath.Join("externel/llvm/include", "**/*.td"),
+				filepath.Join("externel/llvm/lib/Target", "**/*.td"),
+			},
 		}))
 	orderOnlys = append(orderOnlys,
-		ctx.CreateNinjaPhonyOnce("soong-clang-tblgen-include-deps-phony", []string{
-			filepath.Join("externel/clang/include", "**/*.td"),
+		ctx.CreateNinjaPhonyOnce(android.CNPOArgs{
+			Name: "soong-clang-tblgen-include-deps-phony",
+			Globs: []string{
+				filepath.Join("externel/clang/include", "**/*.td"),
+			},
 		}))
 	orderOnlys = append(
 		orderOnlys,
